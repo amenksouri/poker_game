@@ -1,6 +1,6 @@
 extends Node
 ## Development helper, active only with arguments after "--":
-##   solo|host|join=IP  demo (play my seat like a bot)  fast  click  shots=DIR  for=SECONDS  size=N  humans=N
+##   solo|host|join=IP|join=CODE  online|local  demo (play my seat like a bot)  fast  click  shots=DIR  for=SECONDS  size=N  humans=N
 var main: Node
 var shots := ""
 var n := 0
@@ -21,6 +21,7 @@ func _ready() -> void:
 		if x.begins_with("size="): main.size_pick = int(x.trim_prefix("size="))
 		if x.begins_with("humans="): humans = int(x.trim_prefix("humans="))
 	demo = "demo" in a
+	Loc.online = "online" in a
 	fast = "fast" in a
 	if fast: Net.bot_delay = 0.01
 	Net.view_received.connect(_view)
@@ -33,6 +34,9 @@ func _ready() -> void:
 	if "solo" in a: main._start(false)
 	elif "host" in a:
 		main._start(true)
+		if Loc.online:
+			while Net.room_code == "": await wait(0.1)
+			print("ROOM ", Net.room_code)
 		while Net.lobby.seats.filter(func(s): return not s.bot).size() < humans: await wait(0.1)
 		Net.chat("Asslema"); await wait(0.3); Net.start_match()
 	for x in a:
@@ -104,4 +108,10 @@ func click_test() -> void:
 	expect(g.stacks[0] == 3100 and main.table._stacks[0].amount == 3100 and main.table._pot.amount == 0, "I win the pot: %s" % [g.stacks])
 	expect(h._next.visible, "next hand button"); await press(h._next); await wait(2.5); expect(g.round_no == 2, "next hand is dealt"); await shot("next")
 	main.show_menu(); await wait(0.2); main.show_setup(true); await wait(0.2); await shot("setup")
+	for on in [true, false]:
+		await press(main.screen.find_child("Mode", true, false).get_child(1 if on else 0)); await wait(0.2)
+		expect(Loc.online == on, "host screen: %s" % ("online" if on else "local"))
+		main.show_join(); await wait(0.3); await shot("join_online" if on else "join_local")
+		expect((Net._listener == null) == on, "only local mode searches the network"); main.show_setup(true); await wait(0.2)
+	Loc.online = true; main.show_join(); main._connect("AB2"); expect(main.where == "join" and not Net.online, "short code refused")
 	Loc.lang = "en"; main.show_menu(); await wait(0.2); main.screen.add_child(Hud.rules_panel()); await wait(0.3); await shot("rules")
